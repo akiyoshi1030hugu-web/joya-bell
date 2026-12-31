@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>除夜の鐘カウンター</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="除夜の鐘の音をスマホのマイクで聞き取り、108回まで自動で数えるアプリ。録音も送信もしません。">
+<meta property="og:title" content="除夜の鐘カウンター"><meta property="og:description" content="鐘の音をマイクで聞き取り、108回まで自動で数えます。">
+<meta name="theme-color" content="#171c1f">
+<meta name="apple-mobile-web-app-title" content="除夜の鐘">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#171c1f;--deep:#0f1315;--ink:#f3ead9;--soft:#b9b8ae;--bell:#4d776d;--red:#e2492b;--line:#3a4346}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);color-scheme:dark;font:16px/1.6 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Shippori Mincho","Hiragino Mincho ProN",serif}
+h1{font-size:24px;line-height:1.2;margin:0}h2{font-size:22px;margin:0 0 12px}p{margin:0}
+main,.in{max-width:560px;margin:auto;padding:16px 18px}
+button{font:inherit;color:var(--ink);background:none;border:1px solid #66716f;border-radius:10px;min-height:46px;padding:8px 14px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button:disabled{opacity:.4}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+header{display:flex;justify-content:space-between;align-items:baseline;gap:0 12px;flex-wrap:wrap}h1{white-space:nowrap}
+header span{color:var(--soft);font-size:14px}
+#ring{display:block;width:min(100%,56vh,440px);min-width:270px;margin:8px auto 4px}
+#beads circle{fill:#394346;transition:fill .5s}#beads circle.on{fill:var(--ink)}#beads circle.last{fill:var(--red)}
+#bell.hit{animation:sway 1.8s ease-out;transform-origin:180px 62px}
+@keyframes sway{0%{transform:rotate(0)}15%{transform:rotate(3deg)}40%{transform:rotate(-2deg)}70%{transform:rotate(1deg)}100%{transform:rotate(0)}}
+#state{text-align:center;min-height:3.2em;font-size:15px}
+#meter{height:6px;background:var(--deep);border-radius:3px;overflow:hidden;margin:6px 0 14px}#meter i{display:block;height:100%;width:0;background:var(--bell)}
+#go{display:block;width:100%;min-height:58px;font-size:19px;font-weight:700;background:#c93a1e;border-color:#c93a1e;color:#fff}
+#go.on{background:none;border-color:var(--ink);color:var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+#warn{background:var(--ink);color:#1b1b18;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:15px}
+</style>
+<header><h1>除夜の鐘カウンター</h1><span id="eta"></span></header>
+<svg id="ring" viewBox="0 0 360 360" role="img" aria-label="数珠玉の輪と釣鐘">
+ <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#6a998d"/><stop offset=".45" stop-color="#4d776d"/><stop offset="1" stop-color="#2c4a45"/></linearGradient></defs>
+ <g id="beads"></g>
+ <g id="bell">
+  <path d="M164 78c-6-26 38-26 32 0" fill="none" stroke="#6a998d" stroke-width="9"/>
+  <path d="M112 270C116 214 110 172 118 126C124 92 150 78 180 78S236 92 242 126C250 172 244 214 248 270Z" fill="url(#g)"/>
+  <path d="M106 268h148q5 0 5 8t-5 8H106q-5 0-5-8t5-8Z" fill="#3b5f57"/>
+  <path d="M117 134h126M113 246h134" stroke="#2c4a45" stroke-width="3"/>
+  <g id="nubs" fill="#86b0a4"></g>
+ </g>
+ <text id="n" class="num" x="180" y="219" text-anchor="middle" font-size="86" font-weight="800" fill="#fff8ea">0</text>
+</svg>
+<p id="state" role="status">「聞き取り開始」を押すと、鐘の音を自動で数えます。</p>
+<div id="meter"><i></i></div>
+<p id="warn" hidden></p>
+<button id="go">聞き取り開始</button>
+<div class="two"><button id="plus">手動で1回足す</button><button id="minus">1回取り消す</button></div>
+</main>
+<section style="background:var(--deep)"><div class="in">
+<style>
+#log{list-style:none;margin:0;padding:0;max-height:340px;overflow:auto}
+#log li{display:grid;grid-template-columns:3em 1fr auto auto;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:4px 0}
+#log b{font:800 20px "Shippori Mincho",serif}#log small{color:var(--soft);font-size:13px}#log button{min-height:44px;padding:4px 10px;font-size:14px;border-color:var(--line)}
+#log time{display:block;line-height:1.3;font-variant-numeric:tabular-nums}
+.row{display:block;margin:14px 0}.row span{display:flex;justify-content:space-between;gap:12px}
+input[type=range]{width:100%;height:44px;accent-color:var(--red)}
+li p,.hint{color:var(--soft);font-size:14px}
+</style>
+<h2>撞かれた時刻</h2>
+<p id="only" hidden style="margin-bottom:10px"></p>
+<p id="empty" class="hint">まだ記録がありません。鐘が数えられると、時刻と間隔がここに並びます。</p>
+<ol id="log"></ol>
+<div class="two"><button id="copy">記録をコピー</button><button id="reset">最初からやり直す</button></div>
+</div></section>
+<section><div class="in">
+<div id="inst" style="margin-bottom:32px"><h2>ホーム画面に追加</h2>
+<p id="how" class="hint" style="margin-bottom:12px">iPhoneはSafariの共有ボタンから「ホーム画面に追加」、AndroidはChromeのメニューから「ホーム画面に追加」を選びます。</p>
+<button id="add" style="width:100%" hidden>アプリとして追加する</button></div>
+<button id="share" style="width:100%;margin-bottom:32px">友だちに教える</button>
+<h2>聞き取りの調整</h2>
+<label class="row"><span>感度<output id="so"></output></span><input id="sens" type="range" min="1" max="5" step="1"></label>
+<label class="row"><span>次の鐘までの最短間隔<output id="go2"></output></span><input id="gap" type="range" min="4" max="30" step="1"></label>
+<button id="test" style="width:100%">試し鳴らし(回数には入りません)</button>
+<ul style="padding-left:1.2em;margin:18px 0 0">
+<li>画面は点けたまま、マイクをふさがずに置いてください。画面が消えると数えられません。</li>
+<li>数え漏れるときは感度を上げ、鐘以外を数えるときは下げてください。</li>
+<li>音はこの端末の中だけで解析し、録音も送信もしません。</li>
+</ul>
+</div></section>
+
+<script id="det">
+// 鐘の検出器。push(波形, 標本化周波数, 時刻秒) を約0.1秒ごとに呼ぶ。
+// 1) 60〜1200Hzの鋭いピークが直前5秒の水準から急に立ち上がる
+// 2) 同じ高さのまま2.4秒ほど余韻が残る  → 1打とみなす
+class BellDetector{
+  constructor(){this.sens=3;this.gap=8;this.ref=null;this.reset()}
+  reset(){this.hist=[];this.pend=[];this.last=-1e9;this.level=-120}
+  fft(x){const n=x.length,re=new Float64Array(n),im=new Float64Array(n);
+    if(this.n!==n){this.n=n;this.win=Float64Array.from({length:n},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/n))}
+    for(let i=0,j=0;i<n;i++){re[j]=x[i]*this.win[i];let m=n>>1;while(m&&j&m){j^=m;m>>=1}j|=m}
+    for(let s=2;s<=n;s*=2){const h=s/2,a=-2*Math.PI/s;for(let k=0;k<h;k++){const c=Math.cos(a*k),d=Math.sin(a*k);
+      for(let i=k;i<n;i+=s){const p=i+h,r=re[p]*c-im[p]*d,q=re[p]*d+im[p]*c;re[p]=re[i]-r;im[p]=im[i]-q;re[i]+=r;im[i]+=q}}}
+    return[re,im]}
+  push(x,sr,t){
+    const n=x.length,[re,im]=this.fft(x),hz=sr/n,lo=Math.ceil(60/hz),hi=Math.floor(1200/hz),L=hi-lo+1,db=new Float32Array(L);
+    let sum=0;for(let i=0;i<L;i++){const p=(re[i+lo]**2+im[i+lo]**2)*16/(n*n);sum+=p;db[i]=10*Math.log10(p+1e-13)}
+    this.level=10*Math.log10(sum+1e-13);
+    const near=(a,i)=>Math.max(a[i-1]??-130,a[i],a[i+1]??-130);
+    const w=Math.max(6,Math.round(70/hz));
+    const prom=i=>{const s=Array.from(db.subarray(Math.max(0,i-w),i+w+1)).sort((a,b)=>a-b);return near(db,i)-s[s.length>>1]};
+    // 余韻の確認
+    let hit=null;
+    for(const c of this.pend){const d=t-c.t;
+      for(const p of c.pk){const v=near(db,p.i);if(d<.5)p.top=Math.max(p.top,v);
+        else{p.all++;if(v>p.top-16&&prom(p.i)>7)p.ok++;if(d>1.9){p.end+=v;p.ne++}}}
+      if(d>=2.4){c.done=true;
+        const good=c.pk.filter(p=>p.all>5&&p.ok/p.all>=.72&&p.end/p.ne<p.top-.8);
+        if(good.length&&!hit&&c.t-this.last>=this.gap&&this.same(good))hit={t:c.t,hz:good.sort((a,b)=>b.top-a.top).slice(0,5).map(p=>Math.round(p.f*10)/10)}}}
+    this.pend=this.pend.filter(c=>!c.done);
+    if(hit){this.last=hit.t;this.pend=[]}
+    // 立ち上がりの検出
+    const old=this.hist.filter(h=>h.t<=t-.35);
+    if(old.length>=8&&t-this.last>=this.gap&&!(this.pend.length&&t-this.pend.at(-1).t<.18)){
+      const rise=[18,14,10,8,6][this.sens-1],pk=[];
+      for(let i=1;i<L-1;i++){if(db[i]<-100||db[i]<db[i-1]||db[i]<=db[i+1])continue;
+        if(near(db,i)-near(old.at(-1).db,i)<rise||prom(i)<12)continue;
+        const s=old.map(h=>near(h.db,i)).sort((a,b)=>a-b);
+        if(db[i]-s[Math.floor(s.length*.85)]<rise)continue;
+        const a=db[i-1],b=db[i],e=db[i+1],o=.5*(a-e)/(a-2*b+e||1);
+        pk.push({i,f:(i+lo+o)*hz,top:b,all:0,ok:0,end:0,ne:0})}
+      if(pk.length)this.pend.push({t,pk:pk.sort((a,b)=>b.top-a.top).slice(0,8)});
+    }
+    this.hist.push({t,db});while(this.hist.length&&this.hist[0].t<t-5)this.hist.shift();
+    return hit}
+  same(good){if(!this.ref)return true;const m=this.ref.filter(f=>good.some(p=>Math.abs(p.f-f)<Math.max(4,f*.015))).length;return m>=Math.min(2,this.ref.length)}
+}
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),GOAL=108,KEY='joya-bell-v1';
+let S={log:[],sens:3,gap:8,ref:null};
+try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&Array.isArray(o.log))S={...S,...o}}catch{}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const det=new BellDetector();
+let ctx,stream,an,timer,buf,lock,testing=0,testTimer,busy=false,undo=null,armed=0;
+
+$('beads').innerHTML=Array.from({length:GOAL},(_,i)=>{const a=(i/GOAL)*2*Math.PI-Math.PI/2;return `<circle cx="${(180+168*Math.cos(a)).toFixed(1)}" cy="${(180+168*Math.sin(a)).toFixed(1)}" r="${i%27?3.7:5.4}"/>`}).join('');
+$('nubs').innerHTML=[0,1,2].flatMap(r=>[132,148,164,196,212,228].map(x=>`<circle cx="${x}" cy="${100+r*10+4}" r="${r===0&&(x<140||x>220)?0:2.8}"/>`)).join('');
+const clock=ms=>new Date(ms).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const say=t=>{$('state').textContent=t};
+const warn=t=>{$('warn').hidden=!t;$('warn').textContent=t||''};
+
+function draw(){
+  const n=S.log.length;$('n').textContent=n;
+  [...$('beads').children].forEach((c,i)=>c.setAttribute('class',i<n?(i===Math.min(n,GOAL)-1?'on last':'on'):''));
+  $('log').innerHTML=S.log.map((e,i)=>{const g=i?Math.round((e.t-S.log[i-1].t)/1000):null;
+    return `<li><b>${i+1}</b><div><time>${clock(e.t)}</time><small>${g===null?'最初の鐘':g+'秒後'}・${e.hz?.length?Math.round(e.hz[0])+' Hz':'手動'}</small></div>${e.hz?.length?`<button data-ref="${i}">この鐘だけ</button>`:'<span></span>'}<button data-del="${i}" aria-label="${i+1}回目を消す">消す</button></li>`}).reverse().join('');
+  $('empty').hidden=n>0;$('copy').disabled=$('reset').disabled=$('minus').disabled=!n;
+  $('only').hidden=!S.ref;$('only').innerHTML=S.ref?`約${Math.round(S.ref[0])} Hzの鐘だけを数えています。 <button id="unref">すべての鐘を数える</button>`:'';
+  let eta=`あと${Math.max(0,GOAL-n)}回`;
+  if(n>=4&&n<GOAL){const g=S.log.slice(-13).map((e,i,a)=>i?e.t-a[i-1].t:0).slice(1).sort((a,b)=>a-b),m=g[g.length>>1],
+    d=new Date(S.log.at(-1).t+m*(GOAL-n));eta+=`・${d.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})}ごろ満願`}
+  if(n>=GOAL)eta=n===GOAL?'108回、満願':`108回を${n-GOAL}回超過`;
+  $('eta').textContent=eta;
+  $('so').textContent=['低い','やや低い','ふつう','やや高い','高い'][S.sens-1];$('go2').textContent=S.gap+'秒';
+  $('sens').value=S.sens;$('gap').value=S.gap;det.sens=S.sens;det.gap=S.gap;det.ref=S.ref;save();
+}
+function add(t,hz){S.log.push({t,hz});S.log.sort((a,b)=>a.t-b.t);draw();
+  $('bell').classList.remove('hit');void $('bell').getBoundingClientRect();$('bell').classList.add('hit')}
+
+async function wake(){try{if(!lock||lock.released)lock=await navigator.wakeLock.request('screen');return true}catch{return false}}
+function tick(){
+  if(ctx.state!=='running'){ctx.resume().catch(()=>{});return}
+  an.getFloatTimeDomainData(buf);
+  const h=det.push(buf,ctx.sampleRate,ctx.currentTime);
+  $('meter').firstElementChild.style.width=Math.max(0,Math.min(100,(det.level+85)*1.5))+'%';
+  if(h){
+    if(testing){testing=0;clearTimeout(testTimer);det.last=-1e9;det.ref=S.ref;say('試し鳴らしを聞き取れました。このまま待てば数えます。');return}
+    const at=Date.now()-(ctx.currentTime-h.t)*1000;add(at,h.hz);say(`${S.log.length}回目を数えました(${clock(at)})`);
+  }else if(det.pend.length&&!testing&&det.pend[0].pk.length&&ctx.currentTime-det.pend[0].t>1)$('meter').style.outline='2px solid var(--red)';
+  else $('meter').style.outline='';
+}
+async function start(){
+  if(busy)return;busy=true;warn('');
+  try{
+    // 残響や低音を消されないよう、通話向けの加工をすべて切る
+    const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    stream=s;ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();
+    an=ctx.createAnalyser();an.fftSize=2**Math.round(Math.log2(ctx.sampleRate*.17));an.smoothingTimeConstant=0;buf=new Float32Array(an.fftSize);
+    ctx.createMediaStreamSource(s).connect(an);
+    s.getAudioTracks()[0].onended=()=>{stop();warn('マイクが止まりました。もう一度「聞き取り開始」を押してください。')};
+    det.reset();timer=setInterval(tick,100);
+    $('go').textContent='聞き取りを止める';$('go').classList.add('on');say('聞き取り中です。鐘を待っています。');
+    if(!await wake())warn('画面の自動消灯を止められませんでした。端末の設定で自動ロックを「なし」か長めにしてください。');
+  }catch(e){
+    if(stream)stop();
+    say('マイクを使わずに、手動で数えることもできます。');
+    warn(e?.name==='NotFoundError'?'マイクが見つかりません。':'マイクを使えませんでした。ブラウザの設定で、このサイトのマイクを許可してください。LINEやInstagramの中で開いている場合は、SafariかChromeで開き直してください。');
+  }finally{busy=false}
+}
+function stop(){clearInterval(timer);stream?.getTracks().forEach(t=>{t.onended=null;t.stop()});ctx?.close().catch(()=>{});stream=ctx=null;lock?.release?.().catch(()=>{});lock=null;testing=0;clearTimeout(testTimer);
+  $('go').textContent='聞き取り開始';$('go').classList.remove('on');$('meter').firstElementChild.style.width=0;$('meter').style.outline='';say('聞き取りを止めました。')}
+
+$('go').onclick=()=>stream?stop():start();
+$('plus').onclick=()=>{add(Date.now(),null);if(ctx)det.last=ctx.currentTime;say(`${S.log.length}回目を手動で足しました。`)};
+$('minus').onclick=()=>{S.log.pop();draw();say('最後の1回を取り消しました。')};
+$('sens').oninput=e=>{S.sens=+e.target.value;draw()};
+$('gap').oninput=e=>{S.gap=+e.target.value;draw()};
+$('log').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.del){S.log.splice(+b.dataset.del,1);draw();say('記録を1件消しました。')}
+  else{S.ref=S.log[+b.dataset.ref].hz;draw();say('これからは、この鐘と同じ響きだけを数えます。')}};
+$('only').onclick=e=>{if(e.target.id==='unref'){S.ref=null;draw()}};
+$('reset').onclick=()=>{if(Date.now()-armed>4000){armed=Date.now();$('reset').textContent='もう一度押すと消えます';setTimeout(()=>{$('reset').textContent='最初からやり直す'},4000);return}
+  armed=0;S.log=[];S.ref=null;draw();$('reset').textContent='最初からやり直す';say('0回に戻しました。')};
+$('copy').onclick=async()=>{const t='除夜の鐘 '+S.log.length+'回\n'+S.log.map((e,i)=>`${i+1}\t${clock(e.t)}`).join('\n');
+  try{await navigator.clipboard.writeText(t);say('記録をコピーしました。')}catch{say('コピーできませんでした。')}};
+$('test').onclick=()=>{
+  if(!ctx){say('先に「聞き取り開始」を押してください。');scrollTo({top:0});return}
+  if(testing)return;testing=1;det.ref=null;det.last=-1e9;scrollTo({top:0});say('試しの鐘を鳴らしています。音量を上げてください。');
+  const t=ctx.currentTime+.1;[[262,.3,5],[264,.12,5],[415,.25,3.5],[620,.18,2.2],[880,.1,1]].forEach(([f,a,d])=>{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a,t+.01);g.gain.exponentialRampToValueAtTime(1e-4,t+d*2);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+d*2)});
+  testTimer=setTimeout(()=>{if(testing){testing=0;say('聞き取れませんでした。音量か感度を上げて試してください。')}det.ref=S.ref},6000)};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stream){wake();ctx.resume().catch(()=>{});say('聞き取りを再開しました。画面が消えていた間の鐘は手動で足してください。')}});
+let ip;addEventListener('beforeinstallprompt',e=>{e.preventDefault();ip=e;$('add').hidden=false;$('how').hidden=true});
+$('add').onclick=async()=>{if(!ip)return;ip.prompt();await ip.userChoice;ip=null;$('add').hidden=true;$('how').hidden=false};
+addEventListener('appinstalled',()=>{$('inst').hidden=true});
+if(matchMedia('(display-mode:standalone)').matches||navigator.standalone)$('inst').hidden=true;
+$('share').onclick=async()=>{const d={title:document.title,text:'鐘の音を自動で数えるアプリ',url:location.href.split('#')[0]};
+  try{if(navigator.share)await navigator.share(d);else{await navigator.clipboard.writeText(d.url);$('share').textContent='リンクをコピーしました'}}
+  catch(e){if(e.name!=='AbortError')$('share').textContent='共有できませんでした'}};
+navigator.serviceWorker?.register('sw.js').catch(()=>{});
+draw();
+}
+</script>
+</body>
+</html>
